@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#002857">
     <title>Sky Car — Vos images sur une page A4</title>
     <link rel="stylesheet" href="styles.css">
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -14,7 +18,7 @@
         <img class="brand-logo" src="sky-car-logo.png" alt="Sky Car — Assistance & Dépannage">
       </a>
       <div class="topbar-actions">
-        <span class="save-status" id="saveStatus">Enregistré dans votre navigateur</span>
+        <span class="save-status" id="saveStatus">Connexion à Firebase…</span>
         <a class="button button-quiet home-button" href="#home">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m2.8 9 7.2-6 7.2 6"/><path d="M5 8v8h10V8m-6 8v-5h2v5"/></svg>
           Accueil
@@ -30,7 +34,7 @@
       <section class="intro">
         <div class="eyebrow"><span class="eyebrow-dot"></span> VOTRE ATELIER D’IMPRESSION</div>
         <h1>Vos images, <span>prêtes à imprimer.</span></h1>
-        <p>Importez, rognez et composez vos photos sur une feuille A4. Tout reste dans votre navigateur.</p>
+        <p>Importez, rognez et composez vos photos sur une feuille A4. Vos projets sont sauvegardés dans Firebase.</p>
       </section>
 
       <section class="workspace" aria-label="Éditeur de page A4">
@@ -91,7 +95,7 @@
           </div>
 
           <div class="sidebar-footer">
-            <span class="privacy-note"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg> Vos images ne quittent jamais votre appareil.</span>
+            <span class="privacy-note"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg> Projets et images sauvegardés dans Firebase.</span>
           </div>
         </aside>
 
@@ -172,7 +176,7 @@
       <div class="dialog-content">
         <span class="step-label">VOTRE BIBLIOTHÈQUE</span>
         <h2 id="projectsTitle">Mes projets</h2>
-        <p class="dialog-description">Vos compositions enregistrées sur cet appareil.</p>
+        <p class="dialog-description">La connexion anonyme associe les projets Firebase à ce navigateur. Ouvrez le site avec une adresse web pour accéder au cloud.</p>
         <div class="projects-list" id="projectsList"></div>
         <div class="dialog-actions project-dialog-actions">
           <button class="button button-quiet" id="projectsHome" type="button">Accueil</button>

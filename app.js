@@ -8,6 +8,15 @@ const PDF_PAGE_HEIGHT = 841.89;
 const DATABASE_NAME = 'rogner-projects';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'projects';
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDfbK3jkv9syxzlEnrDeIwFXSeqDD6_TfI',
+  authDomain: 'cip-2b707.firebaseapp.com',
+  projectId: 'cip-2b707',
+  storageBucket: 'cip-2b707.firebasestorage.app',
+  messagingSenderId: '241675243501',
+  appId: '1:241675243501:web:60c2a6b09faf14424f21e4',
+};
+const MAX_STORED_IMAGE_SIZE = 20 * 1024 * 1024;
 
 const state = {
   images: [],
@@ -52,6 +61,65 @@ const elements = {
 };
 
 let databasePromise;
+let firebaseServices;
+let firebaseInitializationError;
+let firebaseUserPromise;
+
+try {
+  if (window.location.protocol === 'file:') {
+    throw new Error('Firebase exige une adresse web ou localhost ; le fichier ouvert directement fonctionne uniquement en local.');
+  }
+  if (!window.firebase?.apps) throw new Error('Les services Firebase ne sont pas chargés. Vérifiez votre connexion internet.');
+  const firebaseApp = window.firebase.apps.length
+    ? window.firebase.app()
+    : window.firebase.initializeApp(FIREBASE_CONFIG);
+  firebaseServices = {
+    auth: firebaseApp.auth(),
+    firestore: firebaseApp.firestore(),
+    storage: firebaseApp.storage(),
+  };
+} catch (error) {
+  firebaseInitializationError = error;
+  elements.saveStatus.textContent = window.location.protocol === 'file:'
+    ? 'Mode local — Firebase nécessite une adresse web'
+    : 'Firebase indisponible';
+}
+
+function getFirebaseUser() {
+  if (firebaseInitializationError) return Promise.reject(firebaseInitializationError);
+  if (!firebaseServices) return Promise.reject(new Error('Firebase n’est pas initialisé.'));
+  if (!firebaseUserPromise) {
+    firebaseUserPromise = firebaseServices.auth.signInAnonymously()
+      .then((credential) => credential.user)
+      .catch((error) => {
+        firebaseInitializationError = error;
+        elements.saveStatus.textContent = 'Connexion Firebase impossible';
+        throw error;
+      });
+  }
+  return firebaseUserPromise;
+}
+
+function getFirebaseErrorMessage(error) {
+  if (window.location.protocol === 'file:') {
+    return 'Firebase ne fonctionne pas depuis un fichier ouvert directement. Utilisez le site hébergé ou localhost.';
+  }
+  switch (error.code) {
+    case 'auth/configuration-not-found':
+      return 'Initialisez Authentication dans Firebase, puis activez le fournisseur anonyme.';
+    case 'auth/operation-not-allowed':
+      return 'Activez la connexion anonyme dans Firebase > Authentication > Sign-in method.';
+    case 'auth/unauthorized-domain':
+      return 'Ajoutez le domaine de ce site dans Firebase > Authentication > Authorized domains.';
+    case 'permission-denied':
+    case 'storage/unauthorized':
+      return 'Les règles Firebase ne permettent pas cette action. Déployez firestore.rules et storage.rules.';
+    case 'storage/no-default-bucket':
+      return 'Créez ou activez le bucket dans Firebase > Storage.';
+    default:
+      return error.message || 'Impossible de contacter Firebase.';
+  }
+}
 
 function openDatabase() {
   if (!databasePromise) {
@@ -1018,87 +1086,177 @@ function openSaveDialog() {
 }
 
 async function saveProject(name) {
+  if (window.location.protocol === 'file:') {
+    const project = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      images: state.images.map((image) => ({ ...image, zoom: getImageZoom(image) })),
+      layout: state.layout,
+      orientation: state.orientation,
+      updatedAt: new Date().toISOString(),
+    };
+    await databaseRequest('readwrite', (store) => store.put(project));
+    updateSaveStatus('Enregistré sur cet appareil (mode local)');
+    showToast('Projet enregistré sur cet appareil. Ouvrez le site avec une adresse web pour utiliser Firebase.');
+    elements.saveDialog.close();
+    return;
+  }
+  const user = await getFirebaseUser();
+  const projectId = crypto.randomUUID();
+  const uploadedPaths = [];
   const project = {
-    id: crypto.randomUUID(),
+    id: projectId,
     name: name.trim(),
-    images: state.images.map((image) => ({ ...image, zoom: getImageZoom(image) })),
+    images: [],
     layout: state.layout,
     orientation: state.orientation,
     updatedAt: new Date().toISOString(),
   };
-  await databaseRequest('readwrite', (store) => store.put(project));
-  updateSaveStatus('Enregistré dans votre navigateur');
-  showToast('Projet enregistré sur cet appareil.');
-  elements.saveDialog.close();
+  try {
+    for (const image of state.images) {
+      const blob = image.storagePath
+        ? new Blob([await firebaseServices.storage.ref(image.storagePath).getBytes(MAX_STORED_IMAGE_SIZE)], { type: 'image/jpeg' })
+        : await (await fetch(image.dataUrl)).blob();
+      if (blob.size > MAX_STORED_IMAGE_SIZE) throw new Error('Une image dépasse la limite de stockage de 20 Mo.');
+      const storagePath = `users/${user.uid}/projects/${projectId}/${image.id}.jpg`;
+      const imageReference = firebaseServices.storage.ref(storagePath);
+      await imageReference.put(blob, { contentType: blob.type || 'image/jpeg' });
+      uploadedPaths.push(storagePath);
+      project.images.push({
+        id: image.id,
+        name: image.name,
+        width: image.width,
+        height: image.height,
+        zoom: getImageZoom(image),
+        croppedToCard: Boolean(image.croppedToCard),
+        storagePath,
+        dataUrl: await imageReference.getDownloadURL(),
+      });
+    }
+
+    await firebaseServices.firestore
+      .collection('users').doc(user.uid)
+      .collection('projects').doc(projectId)
+      .set(project);
+    updateSaveStatus('Connecté à Firebase');
+    showToast('Projet enregistré dans Firebase.');
+    elements.saveDialog.close();
+  } catch (error) {
+    const cleanupResults = await Promise.allSettled(
+      uploadedPaths.map((path) => firebaseServices.storage.ref(path).delete()),
+    );
+    const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
+    const message = getFirebaseErrorMessage(error);
+    throw new Error(cleanupFailed ? `${message} Le nettoyage des images incomplètes a échoué.` : message);
+  }
 }
 
 async function renderProjects() {
   elements.projectsList.replaceChildren();
+  let localProjects = [];
   try {
-    const projects = await databaseRequest('readonly', (store) => store.getAll());
-    projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    if (projects.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'projects-empty';
-      empty.textContent = 'Aucun projet enregistré pour le moment.';
-      elements.projectsList.append(empty);
-      return;
-    }
-    projects.forEach((project) => {
-      const row = document.createElement('div');
-      row.className = 'project-row';
-      const info = document.createElement('div');
-      info.className = 'project-row-info';
-      const name = document.createElement('span');
-      name.className = 'project-row-name';
-      name.textContent = project.name;
-      const meta = document.createElement('span');
-      meta.className = 'project-row-meta';
-      const date = new Date(project.updatedAt).toLocaleDateString('fr-FR');
-      meta.textContent = `${project.images.length} image(s) · Modifié le ${date}`;
-      info.append(name, meta);
-
-      const actions = document.createElement('div');
-      actions.className = 'project-row-actions';
-      const loadButton = document.createElement('button');
-      loadButton.className = 'button button-outline';
-      loadButton.type = 'button';
-      loadButton.textContent = 'Ouvrir';
-      loadButton.addEventListener('click', () => loadProject(project));
-      const deleteButton = document.createElement('button');
-      deleteButton.className = 'button button-outline';
-      deleteButton.type = 'button';
-      deleteButton.textContent = 'Supprimer';
-      deleteButton.addEventListener('click', () => deleteProject(project.id));
-      actions.append(loadButton, deleteButton);
-      row.append(info, actions);
-      elements.projectsList.append(row);
-    });
+    localProjects = await databaseRequest('readonly', (store) => store.getAll());
   } catch (error) {
-    elements.projectsList.textContent = 'Impossible de charger vos projets.';
-    showToast(error.message || 'Impossible de charger vos projets.', true);
+    showToast(`Projets locaux indisponibles : ${error.message || 'erreur de base de données.'}`, true);
   }
+
+  let cloudProjects = [];
+  try {
+    const user = await getFirebaseUser();
+    const snapshot = await firebaseServices.firestore
+      .collection('users').doc(user.uid)
+      .collection('projects').get();
+    cloudProjects = snapshot.docs.map((document) => ({ ...document.data(), id: document.id, source: 'firebase' }));
+  } catch (error) {
+    showToast(getFirebaseErrorMessage(error), true);
+  }
+
+  const projects = [
+    ...cloudProjects,
+    ...localProjects.filter((localProject) => !cloudProjects.some((cloudProject) => cloudProject.id === localProject.id))
+      .map((project) => ({ ...project, source: 'device' })),
+  ].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt));
+  if (projects.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'projects-empty';
+    empty.textContent = 'Aucun projet enregistré pour le moment.';
+    elements.projectsList.append(empty);
+    return;
+  }
+  projects.forEach((project) => {
+    const row = document.createElement('div');
+    row.className = 'project-row';
+    const info = document.createElement('div');
+    info.className = 'project-row-info';
+    const name = document.createElement('span');
+    name.className = 'project-row-name';
+    name.textContent = project.name;
+    const meta = document.createElement('span');
+    meta.className = 'project-row-meta';
+    const date = new Date(project.updatedAt).toLocaleDateString('fr-FR');
+    const location = project.source === 'firebase' ? 'Firebase' : 'cet appareil';
+    meta.textContent = `${project.images.length} image(s) · ${location} · Modifié le ${date}`;
+    info.append(name, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'project-row-actions';
+    const loadButton = document.createElement('button');
+    loadButton.className = 'button button-outline';
+    loadButton.type = 'button';
+    loadButton.textContent = 'Ouvrir';
+    loadButton.addEventListener('click', () => loadProject(project));
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'button button-outline';
+    deleteButton.type = 'button';
+    deleteButton.textContent = 'Supprimer';
+    deleteButton.addEventListener('click', () => deleteProject(project));
+    actions.append(loadButton, deleteButton);
+    row.append(info, actions);
+    elements.projectsList.append(row);
+  });
 }
 
-function loadProject(project) {
-  state.images = project.images.map((image) => ({ ...image, zoom: getImageZoom(image) }));
+async function loadProject(project) {
+  try {
+    const images = project.source === 'firebase'
+      ? await Promise.all(project.images.map(async (image) => ({
+        ...image,
+        dataUrl: image.dataUrl || await firebaseServices.storage.ref(image.storagePath).getDownloadURL(),
+      })))
+      : project.images;
+    state.images = images.map((image) => ({ ...image, zoom: getImageZoom(image) }));
+  } catch (error) {
+    showToast(getFirebaseErrorMessage(error), true);
+    return;
+  }
   state.layout = project.layout;
   state.orientation = project.orientation;
   elements.layoutSelect.value = String(state.layout);
   document.querySelector(`input[name="orientation"][value="${state.orientation}"]`).checked = true;
   render();
-  updateSaveStatus('Projet chargé');
+  updateSaveStatus(project.source === 'firebase' ? 'Projet chargé depuis Firebase' : 'Projet chargé depuis cet appareil');
   elements.projectsDialog.close();
   showToast(`« ${project.name} » est ouvert.`);
 }
 
-async function deleteProject(id) {
+async function deleteProject(project) {
   try {
-    await databaseRequest('readwrite', (store) => store.delete(id));
+    if (project.source === 'firebase') {
+      const user = await getFirebaseUser();
+      await Promise.all(project.images
+        .filter((image) => image.storagePath)
+        .map((image) => firebaseServices.storage.ref(image.storagePath).delete()));
+      await firebaseServices.firestore
+        .collection('users').doc(user.uid)
+        .collection('projects').doc(project.id)
+        .delete();
+    } else {
+      await databaseRequest('readwrite', (store) => store.delete(project.id));
+    }
     await renderProjects();
-    showToast('Projet supprimé.');
+    showToast(project.source === 'firebase' ? 'Projet supprimé de Firebase.' : 'Projet supprimé de cet appareil.');
   } catch (error) {
-    showToast(error.message || 'Impossible de supprimer ce projet.', true);
+    showToast(getFirebaseErrorMessage(error), true);
   }
 }
 
@@ -1308,7 +1466,7 @@ elements.saveForm.addEventListener('submit', async (event) => {
   try {
     await saveProject(elements.projectName.value);
   } catch (error) {
-    showToast(error.message || 'Impossible d’enregistrer le projet.', true);
+    showToast(getFirebaseErrorMessage(error), true);
   }
 });
 document.querySelector('#openProjects').addEventListener('click', async () => {
@@ -1324,3 +1482,11 @@ document.querySelector('#projectsHome').addEventListener('click', () => {
 elements.exportPdf.addEventListener('click', exportPdf);
 
 render();
+if (firebaseServices) {
+  getFirebaseUser()
+    .then(() => updateSaveStatus('Connecté à Firebase'))
+    .catch((error) => {
+      elements.saveStatus.textContent = 'Connexion Firebase impossible';
+      showToast(getFirebaseErrorMessage(error), true);
+    });
+}
