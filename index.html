@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#002857">
+    <title>Sky Car — Vos images sur une page A4</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#home" aria-label="Sky Car — accueil">
+        <img class="brand-logo" src="sky-car-logo.png" alt="Sky Car — Assistance & Dépannage">
+      </a>
+      <div class="topbar-actions">
+        <span class="save-status" id="saveStatus">Enregistré dans votre navigateur</span>
+        <a class="button button-quiet home-button" href="#home">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m2.8 9 7.2-6 7.2 6"/><path d="M5 8v8h10V8m-6 8v-5h2v5"/></svg>
+          Accueil
+        </a>
+        <button class="button button-quiet" id="openProjects" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h6l1.5 1.7h7.5v8.3H2.5z"/><path d="M2.5 5.5V4.2h6l1.5 1.3"/></svg>
+          Mes projets
+        </button>
+      </div>
+    </header>
+
+    <main id="home">
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> VOTRE ATELIER D’IMPRESSION</div>
+        <h1>Vos images, <span>prêtes à imprimer.</span></h1>
+        <p>Importez, rognez et composez vos photos sur une feuille A4. Tout reste dans votre navigateur.</p>
+      </section>
+
+      <section class="workspace" aria-label="Éditeur de page A4">
+        <aside class="sidebar">
+          <div class="section-heading">
+            <div>
+              <span class="step-label">ÉTAPE 01</span>
+              <h2>Vos images</h2>
+            </div>
+            <span class="image-count" id="imageCount">0</span>
+          </div>
+
+          <label class="upload-zone" id="uploadZone" for="imageInput">
+            <input id="imageInput" type="file" accept="image/*" multiple>
+            <span class="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
+            </span>
+            <span class="upload-title">Déposez vos images ici</span>
+            <span class="upload-hint">ou <span>parcourez vos fichiers</span></span>
+            <span class="upload-formats">JPG, PNG ou WEBP · recadrage auto, correction et rotation</span>
+          </label>
+
+          <div class="image-list-heading">
+            <span>IMAGES AJOUTÉES</span>
+            <button class="text-button" id="clearImages" type="button" hidden>Tout retirer</button>
+          </div>
+          <div class="image-list" id="imageList">
+            <p class="empty-list">Vos images apparaîtront ici.</p>
+          </div>
+
+          <div class="sidebar-divider"></div>
+          <div class="section-heading layout-heading">
+            <div>
+              <span class="step-label">ÉTAPE 02</span>
+              <h2>Mise en page</h2>
+            </div>
+          </div>
+          <label class="field-label" for="layoutSelect">Images par page</label>
+          <select class="select-control" id="layoutSelect">
+            <option value="1">1 image — grand format</option>
+            <option value="2">2 images — portrait</option>
+            <option value="3">3 images — bandes</option>
+            <option value="4" selected>4 images — grille</option>
+            <option value="6">6 images — planche</option>
+          </select>
+          <span class="field-label orientation-label">Orientation de la feuille</span>
+          <div class="orientation-control">
+            <label class="orientation-option">
+              <input type="radio" name="orientation" value="portrait" checked>
+              <span class="orientation-preview portrait-preview" aria-hidden="true"></span>
+              <span>Portrait</span>
+            </label>
+            <label class="orientation-option">
+              <input type="radio" name="orientation" value="landscape">
+              <span class="orientation-preview landscape-preview" aria-hidden="true"></span>
+              <span>Paysage</span>
+            </label>
+          </div>
+
+          <div class="sidebar-footer">
+            <span class="privacy-note"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg> Vos images ne quittent jamais votre appareil.</span>
+          </div>
+        </aside>
+
+        <section class="preview-panel" aria-label="Aperçu de la feuille">
+          <div class="preview-toolbar">
+            <div class="preview-title">
+              <span class="step-label">ÉTAPE 03</span>
+              <h2>Aperçu de la feuille</h2>
+            </div>
+            <div class="page-navigation">
+              <button class="icon-button" id="previousPage" type="button" aria-label="Page précédente" disabled>‹</button>
+              <span class="page-count" id="pageCount">0 page</span>
+              <button class="icon-button" id="nextPage" type="button" aria-label="Page suivante" disabled>›</button>
+            </div>
+          </div>
+
+          <div class="preview-stage" id="previewStage">
+            <div class="paper" id="paper" aria-label="Aperçu A4">
+              <div class="paper-grid grid-4" id="paperGrid"></div>
+            </div>
+            <div class="preview-empty" id="previewEmpty">
+              <span class="empty-sparkle" aria-hidden="true">✳</span>
+              <strong>Votre feuille vous attend</strong>
+              <span>Ajoutez des images pour commencer votre composition.</span>
+            </div>
+          </div>
+
+          <div class="preview-footer">
+            <span class="paper-caption"><span class="status-dot"></span> Format A4 · <span id="paperOrientation">Portrait</span></span>
+            <div class="footer-actions">
+              <button class="button button-outline" id="saveProject" type="button" disabled>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.5h11l2 2v11h-13z"/><path d="M6.5 3.5v5h7v-5M6.5 16.5v-5h7v5"/></svg>
+                Enregistrer
+              </button>
+              <button class="button button-primary" id="exportPdf" type="button" disabled>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5"/><path d="M4 13v3.5h12V13"/></svg>
+                Exporter en PDF
+              </button>
+            </div>
+          </div>
+        </section>
+      </section>
+      <footer class="page-footer">Fait avec soin, pour vos belles impressions. <span>✳</span></footer>
+    </main>
+
+    <dialog class="app-dialog" id="cropDialog" aria-labelledby="cropTitle">
+      <form method="dialog" class="dialog-close-form"><button class="icon-button dialog-x" aria-label="Fermer" value="cancel">×</button></form>
+      <div class="dialog-content crop-content">
+        <span class="step-label">AJUSTER VOTRE IMAGE</span>
+        <h2 id="cropTitle">Rogner l’image</h2>
+        <p class="dialog-description">Tracez un cadre précis autour du document. Utilisez ↻ dans la liste pour corriger son orientation.</p>
+        <div class="crop-stage" id="cropStage"><img id="cropImage" alt="Image à rogner"><div class="crop-selection" id="cropSelection"></div></div>
+        <div class="dialog-actions">
+          <button class="button button-outline" id="cancelCrop" type="button">Annuler</button>
+          <button class="button button-primary" id="applyCrop" type="button">Appliquer le recadrage</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="app-dialog small-dialog" id="saveDialog" aria-labelledby="saveTitle">
+      <form method="dialog" class="dialog-close-form"><button class="icon-button dialog-x" aria-label="Fermer" value="cancel">×</button></form>
+      <form class="dialog-content" id="saveForm">
+        <span class="step-label">VOTRE BIBLIOTHÈQUE</span>
+        <h2 id="saveTitle">Enregistrer le projet</h2>
+        <p class="dialog-description">Retrouvez votre composition ici, sur cet appareil.</p>
+        <label class="field-label" for="projectName">Nom du projet</label>
+        <input class="text-control" id="projectName" maxlength="60" placeholder="Par exemple : Photos de vacances" required>
+        <div class="dialog-actions">
+          <button class="button button-outline" id="cancelSave" type="button">Annuler</button>
+          <button class="button button-primary" type="submit">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog projects-dialog" id="projectsDialog" aria-labelledby="projectsTitle">
+      <form method="dialog" class="dialog-close-form"><button class="icon-button dialog-x" aria-label="Fermer" value="cancel">×</button></form>
+      <div class="dialog-content">
+        <span class="step-label">VOTRE BIBLIOTHÈQUE</span>
+        <h2 id="projectsTitle">Mes projets</h2>
+        <p class="dialog-description">Vos compositions enregistrées sur cet appareil.</p>
+        <div class="projects-list" id="projectsList"></div>
+        <div class="dialog-actions project-dialog-actions">
+          <button class="button button-quiet" id="projectsHome" type="button">Accueil</button>
+          <button class="button button-outline" id="closeProjects" type="button">Fermer</button>
+        </div>
+      </div>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
