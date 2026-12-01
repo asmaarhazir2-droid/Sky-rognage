@@ -142,9 +142,10 @@
       <div class="dialog-content crop-content">
         <span class="step-label">AJUSTER VOTRE IMAGE</span>
         <h2 id="cropTitle">Rogner l’image</h2>
-        <p class="dialog-description">Tracez un cadre précis autour du document. Utilisez ↻ dans la liste pour corriger son orientation.</p>
+        <p class="dialog-description">Le cadre détecté est présélectionné. Faites glisser pour le remplacer, ou réinitialisez-le. Utilisez ↻ dans la liste pour corriger l’orientation.</p>
         <div class="crop-stage" id="cropStage"><img id="cropImage" alt="Image à rogner"><div class="crop-selection" id="cropSelection"></div></div>
         <div class="dialog-actions">
+          <button class="button button-outline" id="resetCrop" type="button">Réinitialiser le cadre</button>
           <button class="button button-outline" id="cancelCrop" type="button">Annuler</button>
           <button class="button button-primary" id="applyCrop" type="button">Appliquer le recadrage</button>
         </div>

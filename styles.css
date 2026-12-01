@@ -185,12 +185,15 @@ h1 span { color: var(--orange); }
   main { padding: 34px 16px 0; }
   .intro { margin-bottom: 22px; }
   .intro p { max-width: 440px; font-size: 12px; line-height: 1.6; }
-  .workspace { grid-template-columns: 1fr; }
+  .workspace { grid-template-columns: 1fr; min-height: 0; }
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); padding: 19px; }
   .upload-zone { height: 121px; }
   .image-list { max-height: 260px; overflow-y: auto; }
   .sidebar-footer { padding-top: 18px; }
-  .preview-toolbar { min-height: 63px; padding: 0 17px; }
+  .preview-toolbar { min-height: 63px; padding: 0 12px; }
+  .preview-title h2 { font-size: 12px; }
+  .page-navigation { gap: 2px; }
+  .page-count { padding: 5px 6px; }
   .preview-stage { min-height: 390px; padding: 23px 16px; }
   .paper { width: min(78%, 330px); }
   .paper.landscape { width: min(95%, 430px); }
@@ -199,14 +202,26 @@ h1 span { color: var(--orange); }
   .footer-actions .button { padding: 0 9px; font-size: 10px; }
 }
 @media (max-width: 420px) {
-  .brand-logo { width: 112px; }
-  .topbar-actions { gap: 5px; }
-  .button-quiet { padding: 0 9px; font-size: 11px; }
+  .topbar { padding: 0 12px; }
+  .brand-logo { width: 100px; }
+  .topbar-actions { gap: 4px; }
+  .topbar-actions .button { min-height: 38px; padding: 0 8px; gap: 5px; font-size: 11px; white-space: nowrap; }
   .preview-stage { min-height: 330px; }
   .preview-footer { align-items: flex-start; flex-direction: column; }
   .footer-actions { width: 100%; }
-  .footer-actions .button { flex: 1; }
+  .footer-actions .button { min-width: 0; flex: 1; gap: 5px; padding: 0 8px; font-size: 10px; line-height: 1.2; }
+  .footer-actions .button svg { flex: 0 0 15px; }
   .paper { width: min(88%, 300px); }
   .paper.landscape { width: 100%; }
   .dialog-content { padding: 25px 20px; }
+  .crop-content .dialog-actions { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); justify-content: stretch; }
+  .crop-content .dialog-actions #resetCrop { grid-column: 1 / -1; }
+  .crop-content .dialog-actions .button { min-width: 0; padding: 0 8px; font-size: 11px; line-height: 1.2; white-space: normal; }
+  .crop-content .dialog-actions #resetCrop { margin-right: 0; }
+}
+@media (max-width: 360px) {
+  .brand-logo { width: 86px; }
+  .home-button { width: 38px; padding: 0 !important; justify-content: center; overflow: hidden; font-size: 0 !important; }
+  .home-button svg { flex: 0 0 17px; }
+  .topbar-actions #openProjects { padding: 0 7px; }
 }

@@ -16,6 +16,7 @@ const state = {
   currentPage: 0,
   croppingImageId: null,
   cropRect: { x: 0, y: 0, width: 1, height: 1 },
+  cropSuggestedRect: { x: 0, y: 0, width: 1, height: 1 },
   dragStart: null,
   toastTimeout: null,
 };
@@ -41,6 +42,7 @@ const elements = {
   cropStage: document.querySelector('#cropStage'),
   cropImage: document.querySelector('#cropImage'),
   cropSelection: document.querySelector('#cropSelection'),
+  resetCrop: document.querySelector('#resetCrop'),
   saveDialog: document.querySelector('#saveDialog'),
   saveForm: document.querySelector('#saveForm'),
   projectName: document.querySelector('#projectName'),
@@ -264,7 +266,8 @@ function getMinimumBoundingRectangle(hull) {
 function coversEnoughOfImage(corners, width, height, area) {
   const horizontalCoverage = (Math.max(...corners.map((corner) => corner.x)) - Math.min(...corners.map((corner) => corner.x))) / width;
   const verticalCoverage = (Math.max(...corners.map((corner) => corner.y)) - Math.min(...corners.map((corner) => corner.y))) / height;
-  return horizontalCoverage >= 0.78 || verticalCoverage >= 0.78 || area / (width * height) >= 0.45;
+  const areaRatio = area / (width * height);
+  return areaRatio >= 0.35 || (areaRatio >= 0.12 && (horizontalCoverage >= 0.68 || verticalCoverage >= 0.68));
 }
 
 function findBrightCard(gray, width, height, gradients) {
@@ -591,8 +594,7 @@ function rectifyCard(sourceCanvas, bounds, scale) {
   };
 }
 
-function prepareImage(image) {
-  const { canvas } = getImagePixels(image, MAX_IMAGE_EDGE, false);
+function findDocumentBounds(canvas) {
   const detectorScale = Math.min(1, CARD_DETECTION_MAX_EDGE / Math.max(canvas.width, canvas.height));
   const detectorWidth = Math.max(1, Math.round(canvas.width * detectorScale));
   const detectorHeight = Math.max(1, Math.round(canvas.height * detectorScale));
@@ -602,16 +604,44 @@ function prepareImage(image) {
   const detectorContext = detectorCanvas.getContext('2d', { willReadFrequently: true });
   if (!detectorContext) throw new Error('Impossible d’analyser cette image.');
   detectorContext.drawImage(canvas, 0, 0, detectorWidth, detectorHeight);
-  const bounds = detectCardBounds(detectorContext.getImageData(0, 0, detectorWidth, detectorHeight));
+  return {
+    bounds: detectCardBounds(detectorContext.getImageData(0, 0, detectorWidth, detectorHeight)),
+    scale: detectorScale,
+  };
+}
+
+function getSuggestedCrop(bounds, scale, width, height) {
+  if (!bounds) return { x: 0, y: 0, width: 1, height: 1 };
+  const left = Math.max(0, Math.min(...bounds.map((corner) => corner.x / scale)) / width);
+  const top = Math.max(0, Math.min(...bounds.map((corner) => corner.y / scale)) / height);
+  const right = Math.min(1, Math.max(...bounds.map((corner) => corner.x / scale)) / width);
+  const bottom = Math.min(1, Math.max(...bounds.map((corner) => corner.y / scale)) / height);
+  const paddingX = (right - left) * 0.08;
+  const paddingY = (bottom - top) * 0.08;
+  const paddedLeft = Math.max(0, left - paddingX);
+  const paddedTop = Math.max(0, top - paddingY);
+  return {
+    x: paddedLeft,
+    y: paddedTop,
+    width: Math.min(1, right + paddingX) - paddedLeft,
+    height: Math.min(1, bottom + paddingY) - paddedTop,
+  };
+}
+
+function prepareImage(image) {
+  const { canvas } = getImagePixels(image, MAX_IMAGE_EDGE, false);
+  const { bounds, scale } = findDocumentBounds(canvas);
   const originalDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+  const suggestedCrop = getSuggestedCrop(bounds, scale, canvas.width, canvas.height);
   if (bounds) {
-    const rectified = rectifyCard(canvas, bounds, detectorScale);
-    return { ...rectified, originalDataUrl, croppedToCard: true };
+    const rectified = rectifyCard(canvas, bounds, scale);
+    return { ...rectified, originalDataUrl, suggestedCrop, croppedToCard: true };
   }
   return {
     width: canvas.width,
     height: canvas.height,
     dataUrl: originalDataUrl,
+    suggestedCrop,
     croppedToCard: false,
   };
 }
@@ -757,6 +787,10 @@ async function rotateImage(id) {
     image.width = rotated[0].width;
     image.height = rotated[0].height;
     if (image.originalDataUrl) image.originalDataUrl = rotated[1].dataUrl;
+    if (image.suggestedCrop) {
+      const { x, y, width, height } = image.suggestedCrop;
+      image.suggestedCrop = { x: 1 - y - height, y: x, width: height, height: width };
+    }
     render();
     updateSaveStatus('Modifications non enregistrées');
     showToast('Image tournée de 90°.');
@@ -866,7 +900,8 @@ function openCropDialog(id) {
   const image = state.images.find((item) => item.id === id);
   if (!image) return;
   state.croppingImageId = id;
-  state.cropRect = { x: 0, y: 0, width: 1, height: 1 };
+  state.cropSuggestedRect = image.suggestedCrop || { x: 0, y: 0, width: 1, height: 1 };
+  state.cropRect = { ...state.cropSuggestedRect };
   elements.cropImage.src = image.originalDataUrl || image.dataUrl;
   elements.cropDialog.showModal();
   updateCropSelection();
@@ -878,6 +913,11 @@ function updateCropSelection() {
   elements.cropSelection.style.top = `${y * 100}%`;
   elements.cropSelection.style.width = `${width * 100}%`;
   elements.cropSelection.style.height = `${height * 100}%`;
+}
+
+function resetCropSelection() {
+  state.cropRect = { ...state.cropSuggestedRect };
+  updateCropSelection();
 }
 
 function handleCropPointerDown(event) {
@@ -911,8 +951,7 @@ function handleCropPointerUp() {
   if (!state.dragStart) return;
   state.dragStart = null;
   if (state.cropRect.width < 0.02 || state.cropRect.height < 0.02) {
-    state.cropRect = { x: 0, y: 0, width: 1, height: 1 };
-    updateCropSelection();
+    resetCropSelection();
   }
 }
 
@@ -938,13 +977,34 @@ function applyCrop() {
       return;
     }
     context.drawImage(source, sx, sy, width, height, 0, 0, width, height);
-    image.dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    let result = {
+      width,
+      height,
+      dataUrl: canvas.toDataURL('image/jpeg', 0.9),
+    };
+    let wasRectified = false;
+    let rectificationFailed = false;
+    const { bounds, scale } = findDocumentBounds(canvas);
+    if (bounds) {
+      try {
+        result = rectifyCard(canvas, bounds, scale);
+        wasRectified = true;
+      } catch {
+        rectificationFailed = true;
+      }
+    }
+    image.dataUrl = result.dataUrl;
     delete image.originalDataUrl;
-    image.croppedToCard = false;
-    image.width = width;
-    image.height = height;
+    image.suggestedCrop = { x: 0, y: 0, width: 1, height: 1 };
+    image.croppedToCard = wasRectified;
+    image.width = result.width;
+    image.height = result.height;
     render();
     elements.cropDialog.close();
+    showToast(rectificationFailed
+      ? 'Cadre appliqué, mais le redressement automatique a échoué.'
+      : wasRectified ? 'Document recadré et redressé.' : 'Recadrage manuel appliqué.',
+    rectificationFailed);
     updateSaveStatus('Modifications non enregistrées');
   }, { once: true });
   source.addEventListener('error', () => showToast('Impossible de rogner cette image.', true), { once: true });
@@ -1238,6 +1298,7 @@ elements.cropStage.addEventListener('pointerdown', handleCropPointerDown);
 elements.cropStage.addEventListener('pointermove', handleCropPointerMove);
 elements.cropStage.addEventListener('pointerup', handleCropPointerUp);
 elements.cropStage.addEventListener('pointercancel', handleCropPointerUp);
+elements.resetCrop.addEventListener('click', resetCropSelection);
 document.querySelector('#cancelCrop').addEventListener('click', () => elements.cropDialog.close());
 document.querySelector('#applyCrop').addEventListener('click', applyCrop);
 elements.saveProject.addEventListener('click', openSaveDialog);
