@@ -1045,34 +1045,15 @@ function applyCrop() {
       return;
     }
     context.drawImage(source, sx, sy, width, height, 0, 0, width, height);
-    let result = {
-      width,
-      height,
-      dataUrl: canvas.toDataURL('image/jpeg', 0.9),
-    };
-    let wasRectified = false;
-    let rectificationFailed = false;
-    const { bounds, scale } = findDocumentBounds(canvas);
-    if (bounds) {
-      try {
-        result = rectifyCard(canvas, bounds, scale);
-        wasRectified = true;
-      } catch {
-        rectificationFailed = true;
-      }
-    }
-    image.dataUrl = result.dataUrl;
+    image.dataUrl = canvas.toDataURL('image/jpeg', 0.9);
     delete image.originalDataUrl;
     image.suggestedCrop = { x: 0, y: 0, width: 1, height: 1 };
-    image.croppedToCard = wasRectified;
-    image.width = result.width;
-    image.height = result.height;
+    image.croppedToCard = false;
+    image.width = width;
+    image.height = height;
     render();
     elements.cropDialog.close();
-    showToast(rectificationFailed
-      ? 'Cadre appliqué, mais le redressement automatique a échoué.'
-      : wasRectified ? 'Document recadré et redressé.' : 'Recadrage manuel appliqué.',
-    rectificationFailed);
+    showToast('Recadrage manuel appliqué.');
     updateSaveStatus('Modifications non enregistrées');
   }, { once: true });
   source.addEventListener('error', () => showToast('Impossible de rogner cette image.', true), { once: true });
@@ -1118,7 +1099,7 @@ async function saveProject(name) {
         ? new Blob([await firebaseServices.storage.ref(image.storagePath).getBytes(MAX_STORED_IMAGE_SIZE)], { type: 'image/jpeg' })
         : await (await fetch(image.dataUrl)).blob();
       if (blob.size > MAX_STORED_IMAGE_SIZE) throw new Error('Une image dépasse la limite de stockage de 20 Mo.');
-      const storagePath = `users/${user.uid}/projects/${projectId}/${image.id}.jpg`;
+      const storagePath = `projects/${projectId}/${image.id}.jpg`;
       const imageReference = firebaseServices.storage.ref(storagePath);
       await imageReference.put(blob, { contentType: blob.type || 'image/jpeg' });
       uploadedPaths.push(storagePath);
@@ -1135,7 +1116,6 @@ async function saveProject(name) {
     }
 
     await firebaseServices.firestore
-      .collection('users').doc(user.uid)
       .collection('projects').doc(projectId)
       .set(project);
     updateSaveStatus('Connecté à Firebase');
@@ -1164,7 +1144,6 @@ async function renderProjects() {
   try {
     const user = await getFirebaseUser();
     const snapshot = await firebaseServices.firestore
-      .collection('users').doc(user.uid)
       .collection('projects').get();
     cloudProjects = snapshot.docs.map((document) => ({ ...document.data(), id: document.id, source: 'firebase' }));
   } catch (error) {
@@ -1242,12 +1221,10 @@ async function loadProject(project) {
 async function deleteProject(project) {
   try {
     if (project.source === 'firebase') {
-      const user = await getFirebaseUser();
       await Promise.all(project.images
         .filter((image) => image.storagePath)
         .map((image) => firebaseServices.storage.ref(image.storagePath).delete()));
       await firebaseServices.firestore
-        .collection('users').doc(user.uid)
         .collection('projects').doc(project.id)
         .delete();
     } else {

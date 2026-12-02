@@ -1,6 +1,6 @@
 # Configuration Firebase
 
-L’application enregistre les projets dans Firestore et leurs images dans Firebase Storage. L’authentification anonyme associe les données au navigateur utilisé ; pour retrouver les mêmes projets sur plusieurs appareils, une connexion avec compte sera nécessaire.
+L’application enregistre les projets dans Firestore et leurs images dans Firebase Storage. Tous les utilisateurs authentifiés anonymement peuvent consulter, créer, modifier et supprimer les projets communs.
 
 1. Dans Firebase Console, ouvrez **Authentication** et cliquez sur **Get started** si nécessaire, puis activez **Sign-in method > Anonymous**. Sans cette étape, Firebase renvoie `auth/configuration-not-found`.
 2. Créez une base **Firestore** et un bucket **Storage** pour le projet `cip-2b707`.
